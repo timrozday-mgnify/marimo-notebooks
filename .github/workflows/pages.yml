@@ -1,0 +1,54 @@
+# Test every push and pull request; on main, build the site (scripts/build.py) and publish it to
+# GitHub Pages (Settings > Pages > Source: GitHub Actions). Nothing here names this repository, so
+# a fork or a transfer publishes from its own Pages.
+name: pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # notebook.toml's sources and data, downloaded once per pin.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .cache/sources
+            .cache/data
+          key: notebook-inputs-${{ hashFiles('notebooks/*/notebook.toml') }}
+          restore-keys: notebook-inputs-
+      - run: uv sync --frozen
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run marimo check notebooks/*/notebook.py
+      - run: uv run pytest -q
+      - run: uv run scripts/build.py
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

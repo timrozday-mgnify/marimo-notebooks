@@ -1,0 +1,17 @@
+title = "Re-interpret amplicon analyses over your genomes (SRAMP)"
+description = "Take a public MGnify study's amplicon analyses and infer each sample's composition over genomes you upload, with superresolution-amplicon, in your browser."
+mode = "run"
+
+# sramp's scripts, run unchanged: kernel_service and sramp_service import them from py.zip's sramp/.
+[[source]]
+repo = "https://github.com/timrozday-mgnify/superresolution-amplicon.git"
+ref = "5b7177a673b06fdc82ebf3e2a33a9ae0e9c91013"
+files = "bin/*.py"
+into = "sramp"
+
+# The prepared primer pair and the SILVA-SSU 138.1 pack (tools/README.md), served at
+# public/reference/{pairs,silva}/.
+[[data]]
+url = "https://github.com/timrozday-mgnify/marimo-notebooks/releases/download/sramp-reference-1/sramp-reference-1.tar"
+sha256 = "cf2bf959d5f6f69856af8b9bd75d468425bb29ecc6c0062a65d550dce1d13a55"
+into = "reference"

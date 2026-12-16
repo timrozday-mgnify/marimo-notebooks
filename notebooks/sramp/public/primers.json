@@ -1,0 +1,255 @@
+{
+ "source": "PIMENTO's primer list, and Klindworth et al. 2013 and the literature as each pair says",
+ "pairs": [
+  {
+   "id": "27F-1492R",
+   "fwd_name": "27F",
+   "fwd": "AGAGTTTGATCMTGGCTCAG",
+   "rev_name": "1492R",
+   "rev": "TACGGYTACCTTGTTACGACTT",
+   "region": "V1-V9",
+   "amplicon_bp": "~1465",
+   "source": "literature"
+  },
+  {
+   "id": "8F-534R",
+   "fwd_name": "8F",
+   "fwd": "AGAGTTTGATCCTGGCTCAG",
+   "rev_name": "534R",
+   "rev": "ATTACCGCGGCTGCTGG",
+   "region": "V1-V3",
+   "amplicon_bp": "~500",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "27F-534R",
+   "fwd_name": "27F",
+   "fwd": "AGAGTTTGATCMTGGCTCAG",
+   "rev_name": "534R",
+   "rev": "ATTACCGCGGCTGCTGG",
+   "region": "V1-V3",
+   "amplicon_bp": "~500",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "8F-518R",
+   "fwd_name": "8F",
+   "fwd": "AGAGTTTGATCCTGGCTCAG",
+   "rev_name": "518R",
+   "rev": "GTATTACCGCGGCTGCTGG",
+   "region": "V1-V3",
+   "amplicon_bp": "~510",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "27F-388R",
+   "fwd_name": "27F",
+   "fwd": "AGAGTTTGATCMTGGCTCAG",
+   "rev_name": "388R",
+   "rev": "GTGCTGCCTCCCGTAGGAGT",
+   "region": "V1-V2",
+   "amplicon_bp": "~360",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "338F-805R",
+   "fwd_name": "338F",
+   "fwd": "ACTCCTACGGGAGGCAGCA",
+   "rev_name": "805R",
+   "rev": "GACTACHVGGGTATCTAATCC",
+   "region": "V3-V4",
+   "amplicon_bp": "~467",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "341F-805R",
+   "fwd_name": "341F",
+   "fwd": "CCTACGGGNGGCWGCAG",
+   "rev_name": "805R",
+   "rev": "GACTACHVGGGTATCTAATCC",
+   "region": "V3-V4",
+   "amplicon_bp": "~464",
+   "source": "Klindworth_2013"
+  },
+  {
+   "id": "341F-806R",
+   "fwd_name": "341F",
+   "fwd": "CCTACGGGNGGCWGCAG",
+   "rev_name": "806R",
+   "rev": "GGACTACHVGGGTWTCTAAT",
+   "region": "V3-V4",
+   "amplicon_bp": "~465",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "341F-806BR",
+   "fwd_name": "341F",
+   "fwd": "CCTACGGGNGGCWGCAG",
+   "rev_name": "806BR",
+   "rev": "GGACTACNVGGGTWTCTAAT",
+   "region": "V3-V4",
+   "amplicon_bp": "~465",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "515F-806R",
+   "fwd_name": "515F",
+   "fwd": "GTGCCAGCMGCCGCGGTAA",
+   "rev_name": "806R",
+   "rev": "GGACTACHVGGGTWTCTAAT",
+   "region": "V4",
+   "amplicon_bp": "~291",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "515-YF-806R",
+   "fwd_name": "515-YF",
+   "fwd": "GTGYCAGCMGCCGCGGTAA",
+   "rev_name": "806R",
+   "rev": "GGACTACHVGGGTWTCTAAT",
+   "region": "V4",
+   "amplicon_bp": "~291",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "515-YF-806BR",
+   "fwd_name": "515-YF",
+   "fwd": "GTGYCAGCMGCCGCGGTAA",
+   "rev_name": "806BR",
+   "rev": "GGACTACNVGGGTWTCTAAT",
+   "region": "V4",
+   "amplicon_bp": "~291",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "515F-907R",
+   "fwd_name": "515F",
+   "fwd": "GTGCCAGCMGCCGCGGTAA",
+   "rev_name": "907R",
+   "rev": "CCGTCAATTCCTTTRAGTTT",
+   "region": "V4-V5",
+   "amplicon_bp": "~392",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "341F-926R",
+   "fwd_name": "341F",
+   "fwd": "CCTACGGGNGGCWGCAG",
+   "rev_name": "926R",
+   "rev": "CCGYCAATTYMTTTRAGTTT",
+   "region": "V3-V5",
+   "amplicon_bp": "~585",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "785F-1064R",
+   "fwd_name": "785F",
+   "fwd": "GGATTAGATACCCTGGTA",
+   "rev_name": "1064R",
+   "rev": "CGACRRCCATGCANCACCT",
+   "region": "V5-V6",
+   "amplicon_bp": "~279",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "799F-1064R",
+   "fwd_name": "799F",
+   "fwd": "AACMGGATTAGATACCCKG",
+   "rev_name": "1064R",
+   "rev": "CGACRRCCATGCANCACCT",
+   "region": "V5-V6",
+   "amplicon_bp": "~265",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "968F-1064R",
+   "fwd_name": "968F",
+   "fwd": "AACGCGAAGAACCTTAC",
+   "rev_name": "1064R",
+   "rev": "CGACRRCCATGCANCACCT",
+   "region": "V6",
+   "amplicon_bp": "~96",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "928F-1378R",
+   "fwd_name": "928F",
+   "fwd": "TAAAACTYAAAKGAATTGACGGGG",
+   "rev_name": "1378R",
+   "rev": "CGGTGTGTACAAGGCCCGGGAACG",
+   "region": "V6-V8",
+   "amplicon_bp": "~450",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "928F-1492R",
+   "fwd_name": "928F",
+   "fwd": "TAAAACTYAAAKGAATTGACGGGG",
+   "rev_name": "1492R",
+   "rev": "TACGGYTACCTTGTTACGACTT",
+   "region": "V6-V9",
+   "amplicon_bp": "~564",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "1100F-1492R",
+   "fwd_name": "1100F",
+   "fwd": "YAACGAGCGCAACCC",
+   "rev_name": "1492R",
+   "rev": "TACGGYTACCTTGTTACGACTT",
+   "region": "V7-V9",
+   "amplicon_bp": "~392",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "Arch349F-A519R",
+   "fwd_name": "Arch349F",
+   "fwd": "GYGCASCAGKCGMGAAW",
+   "rev_name": "A519R",
+   "rev": "GGTDTTACCGCGGCKGCTG",
+   "region": "V3",
+   "amplicon_bp": "~170",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "SSU1ArF-A519R",
+   "fwd_name": "SSU1ArF",
+   "fwd": "TCCGGTTGATCCYGCBRG",
+   "rev_name": "A519R",
+   "rev": "GGTDTTACCGCGGCKGCTG",
+   "region": "V1-V3",
+   "amplicon_bp": "~519",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "A751F-1000R",
+   "fwd_name": "A751F",
+   "fwd": "CCGACGGTGAGRGRYGAA",
+   "rev_name": "1000R",
+   "rev": "GGCCATGCACYWCYTCTC",
+   "region": "V5-V6",
+   "amplicon_bp": "~249",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "A958F-A1401R",
+   "fwd_name": "A958F",
+   "fwd": "AATTGGANTCAACGCCGG",
+   "rev_name": "A1401R",
+   "rev": "CRGTGWGTRCAAGGRGCA",
+   "region": "V6-V9",
+   "amplicon_bp": "~443",
+   "source": "PIMENTO"
+  },
+  {
+   "id": "A340F-A519R",
+   "fwd_name": "A340F",
+   "fwd": "CCCTAYGGGGYGCASCAG",
+   "rev_name": "A519R",
+   "rev": "GGTDTTACCGCGGCKGCTG",
+   "region": "V3",
+   "amplicon_bp": "~179",
+   "source": "PIMENTO"
+  }
+ ]
+}

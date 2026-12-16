@@ -1,0 +1,88 @@
+diff --git a/eseqdb.cpp b/eseqdb.cpp
+index 8fdd79f..f6ff66f 100644
+--- a/eseqdb.cpp
++++ b/eseqdb.cpp
+@@ -2,6 +2,7 @@
+ #include "libs/eutils/estr.h"
+ 
+ #include <deque>
++#include <fstream>
+ #include <eutils/efile.h>
+ #include <eutils/eheap.h>
+ #include <eutils/estr.h>
+@@ -5515,16 +5516,44 @@ void eseqdb::init(const estr &dbfile, bool nocluster, outfmt_fd ofmt) {
+     makeCluster(cfile);
+   }
+ 
+-  int fcount = 0;
+-  int okmercount = 0;
++  // The prefilter ignores a k-mer list longer than 1,000 clusters and half of the
++  // database's. -dropkmers <file> (one list index per line) names that set instead, so
++  // a small database can ignore what the full database it was cut from ignores; on the
++  // full database, -savedropkmers <file> writes the set the rule chose.
++  vector<char> given;
++  if (dropkmers.len()) {
++    given.assign(otukmers.size(), 0);
++    ifstream in(dropkmers._str);
++    ldieif(!in, "cannot read -dropkmers file: " + dropkmers);
++    long k;
++    while (in >> k) {
++      ldieif(k < 0 || k >= otukmers.size(), "-dropkmers: no k-mer list " + estr(k));
++      given[k] = 1;
++    }
++  }
++  int fcount = 0, ruled = 0, both = 0, ngiven = 0;
++  vector<int> rulelist;
+   for (int i = 0; i < otukmers.size(); ++i) {
+-    if (otukmers[i].size() > 0)
+-      ++okmercount;
+-    if (otukmers[i].size() > 1000 && otukmers[i].size() > otus.size() * 0.50) {
++    bool rule = otukmers[i].size() > 1000 && otukmers[i].size() > otus.size() * 0.50;
++    bool drop = given.size() ? given[i] : rule;
++    ruled += rule;
++    if (rule)
++      rulelist.push_back(i);
++    ngiven += given.size() && given[i];
++    both += rule && given.size() && given[i];
++    if (drop) {
+       otukmers[i].clear();
+       ++fcount;
+     }
+   }
++  if (given.size())
++    fprintf(stderr, "# dropkmers: %d given, %d by the rule, %d both\n", ngiven, ruled, both);
++  if (savedropkmers.len()) {
++    ofstream out(savedropkmers._str);
++    ldieif(!out, "cannot write -savedropkmers file: " + savedropkmers);
++    for (int i : rulelist)
++      out << i << "\n";
++  }
+ }
+ 
+ void eseqdb::makeCluster(const estr &cfile) {
+diff --git a/eseqdb.h b/eseqdb.h
+index 3aaae0d..ebbf9b3 100644
+--- a/eseqdb.h
++++ b/eseqdb.h
+@@ -112,6 +112,8 @@ public:
+   int maxhits;
+   int topotus;
+   int otulim;
++  estr dropkmers;
++  estr savedropkmers;
+   int minid1;
+   int minid2;
+ 
+diff --git a/mapseq.cpp b/mapseq.cpp
+index 91f0683..75722f0 100644
+--- a/mapseq.cpp
++++ b/mapseq.cpp
+@@ -4879,6 +4879,8 @@ int emain() {
+   epregister(swmax);
+   epregister(nocluster);
+   epregister2(db.otulim, "otulim");
++  epregister2(db.dropkmers, "dropkmers");
++  epregister2(db.savedropkmers, "savedropkmers");
+   epregister(lambda);
+   epregister2(mtdata.print_hits, "print_hits");
+   epregister2(mtdata.print_kmerhits, "print_kmerhits");

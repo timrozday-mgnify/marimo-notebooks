@@ -1,0 +1,1008 @@
+diff --git a/emseq_defs.h b/emseq_defs.h
+index 8e1f413..6b2c9b1 100644
+--- a/emseq_defs.h
++++ b/emseq_defs.h
+@@ -6,6 +6,8 @@
+ 
+ 
+ #include <deque>
++#include <vector>
++#include <stdint.h>
+ 
+ using namespace std;
+ 
+@@ -30,7 +32,10 @@ using namespace std;
+ 
+ typedef ebasicarray<unsigned int> euintarray;
+ //typedef eblockarray<uint32_t> ekmerarray;  // leads to high vmem usage
+-typedef deque<uint32_t> ekmerarray;
++// A deque allocates a 512-byte node and a map even when empty: 0.6 GB over the 4^10
++// k-mer lists of any database, and 2-3 GB on bioconda's build. Only push_back, size,
++// clear and [] are used, so a vector (empty = no allocation) is a drop-in.
++typedef vector<uint32_t> ekmerarray;
+ 
+ #define KMERSIZE 10ul
+ #define KMERBITS (KMERSIZE*2ul)
+@@ -61,7 +66,7 @@ typedef deque<uint32_t> ekmerarray;
+ const uint32_t nuc[]={'a','t','g','c','u'};
+ const uint32_t compnuc[]={0x0u,0x1u,0x2u,0x3u,0x1u};
+ const uint32_t consnuc[]={0x0001u,0x0010u,0x0100u,0x1000u};
+-const unsigned long safe_shift[32]={0x0ul,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful};
++const uint64_t safe_shift[32]={0x0ul,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful};
+ 
+ //const ealignscore as(1.0,2.0,10.0,1.0);
+ //const ealignscore as(2.0,1.0,5.0,1.0,30.0);
+diff --git a/eseq.cpp b/eseq.cpp
+index 6838bfc..44ec3a3 100644
+--- a/eseq.cpp
++++ b/eseq.cpp
+@@ -11,7 +11,7 @@ extern unsigned char prot_comp_table[];
+ #define PKMERMASK (PMAXSIZE-1ul)
+ 
+ const uint32_t revnuc[]={0x1u,0x0u,0x3u,0x2u};
+-const unsigned long safe_shift[32]={0x0ul,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful};
++const uint64_t safe_shift[32]={0x0ul,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful,0xfffffffffffffffful};
+ 
+ char cnuc2chr(uint32_t cc)
+ {
+@@ -25,9 +25,9 @@ char cnuc2chru(uint32_t cc)
+   return(larr[cc&0x3]);
+ }
+ 
+-unsigned long seqpkmer(const eseq& s,long p1)
++uint64_t seqpkmer(const eseq& s,long p1)
+ {
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(s.seq._str);
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(s.seq._str);
+   return(((pstr1[p1/32u]>>(2u*(p1%32u)))|((pstr1[p1/32u+1u]<<(64u-2u*(p1%32u)))&safe_shift[p1%32u]))&PKMERMASK);
+ }
+ 
+@@ -117,13 +117,13 @@ void eseq::setseq(const estr& ucseq)
+ */
+ 
+ /*
+-  unsigned long pstr=reinterpret_cast<unsigned long*>(seq._str);
+-  unsigned long sstr=reinterpret_cast<unsigned long*>(ucseq._str);
++  uint64_t pstr=reinterpret_cast<uint64_t*>(seq._str);
++  uint64_t sstr=reinterpret_cast<uint64_t*>(ucseq._str);
+   for (i=0; i<ucseq.len()-4; i+=4,++pstr){
+-    unsigned long tmp1=sstr[i/8];
+-    unsigned long tmp2=sstr[i/8+1];
+-    unsigned long tmp3=sstr[i/8+2];
+-    unsigned long tmp4=sstr[i/8+3];
++    uint64_t tmp1=sstr[i/8];
++    uint64_t tmp2=sstr[i/8+1];
++    uint64_t tmp3=sstr[i/8+2];
++    uint64_t tmp4=sstr[i/8+3];
+     *pstr=seq_comp_table[tmp1&0xFFFFul]|(seq_comp_table[(tmp1>>16u)&0xFFFFul]<<4u)|(seq_comp_table[(tmp1>>32u)&0xFFFFul]<<8u)|(seq_comp_table[(tmp1>>48u)&0xFFFFul]<<12u);
+     *pstr|=(seq_comp_table[tmp2&0xFFFFul]<<16u)|(seq_comp_table[(tmp2>>16u)&0xFFFFul]<<20u)|(seq_comp_table[(tmp2>>32u)&0xFFFFul]<<24u)|(seq_comp_table[(tmp2>>48u)&0xFFFFul]<<28u);
+     *pstr|=(seq_comp_table[tmp3&0xFFFFul]<<32u)|(seq_comp_table[(tmp3>>16u)&0xFFFFul]<<36u)|(seq_comp_table[(tmp3>>32u)&0xFFFFul]<<40u)|(seq_comp_table[(tmp3>>48u)&0xFFFFul]<<44u);
+@@ -174,9 +174,9 @@ void eseq::revcompl()
+   tmpseq.reserve(seq.len());
+   tmpseq._strlen=seq._strlen;
+   
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(seq._str);
+-  unsigned long *pstr2=reinterpret_cast<unsigned long*>(tmpseq._str);
+-  unsigned long v1,v2;
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(seq._str);
++  uint64_t *pstr2=reinterpret_cast<uint64_t*>(tmpseq._str);
++  uint64_t v1,v2;
+   int p1=seqlen-1;
+   int p2=0;
+ 
+@@ -200,9 +200,9 @@ void eseq::setrevcompl(const eseq& rseq,long i,long e)
+   seq._strlen=((e-i+31u)>>4)<<2;
+   seqlen=e-i;
+ 
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(rseq.seq._str);
+-  unsigned long *pstr2=reinterpret_cast<unsigned long*>(seq._str);
+-  unsigned long v1,v2;
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(rseq.seq._str);
++  uint64_t *pstr2=reinterpret_cast<uint64_t*>(seq._str);
++  uint64_t v1,v2;
+   int p1=e-1;
+   int p2=0;
+ 
+@@ -222,9 +222,9 @@ eseq eseq::subseq(int i,int e) const
+   tmps.seq.reserve(((e-i+31u)>>4)<<2);
+   tmps.seq._strlen=((e-i+31u)>>4)<<2;
+   tmps.seqlen=e-i;
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(seq._str);
+-  unsigned long *pstr2=reinterpret_cast<unsigned long*>(tmps.seq._str);
+-  unsigned long v1;
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(seq._str);
++  uint64_t *pstr2=reinterpret_cast<uint64_t*>(tmps.seq._str);
++  uint64_t v1;
+   for (; i<e; ++pstr2,i+=32){
+     v1=pstr1[i/32u]>>(2u*(i%32u));
+     v1|=(pstr1[i/32u+1u]<<(64u-2u*(i%32u)))&safe_shift[i%32u];
+@@ -235,8 +235,8 @@ eseq eseq::subseq(int i,int e) const
+ 
+ estr eseq::print_pseq(int i,int e) const
+ {
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(seq._str);
+-  unsigned long v1;
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(seq._str);
++  uint64_t v1;
+   if (e==-1) e=seqlen;
+   ldieif(i>e,"error start pos larger than end pos");
+   estr tmp;
+@@ -274,8 +274,8 @@ estr eseq::print_pseq(int i,int e) const
+ 
+ estr eseq::print_seq(int i,int e) const
+ {
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(seq._str);
+-  unsigned long v1;
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(seq._str);
++  uint64_t v1;
+   if (e==-1) e=seqlen;
+   ldieif(i>e,"error start pos larger than end pos");
+   estr tmp;
+diff --git a/eseq.h b/eseq.h
+index 045e551..bed4bff 100644
+--- a/eseq.h
++++ b/eseq.h
+@@ -1,6 +1,7 @@
+ #ifndef ESEQ_H
+ #define ESEQ_H
+ 
++#include <stdint.h>
+ #include <eutils/estr.h>
+ #include <eutils/eintarray.h>
+ #include <eutils/ebasicarray.h>
+@@ -63,7 +64,7 @@ char cnuc2chru(uint32_t cc);
+ 
+ ostream& operator<<(ostream& stream,const eseq& seq);
+ 
+-unsigned long seqpkmer(const eseq& s,long p1);
++uint64_t seqpkmer(const eseq& s,long p1);
+ 
+ #endif
+ 
+diff --git a/eseqali.cpp b/eseqali.cpp
+index 359ab24..70f037f 100644
+--- a/eseqali.cpp
++++ b/eseqali.cpp
+@@ -9,7 +9,7 @@
+ #endif
+ 
+ char aa[]={'A','N','C','P','D','Q','E','R','F','S','G','T','H','V','I','W','K','Y','L','M','*'};
+-unsigned long seqpkmer(const eseq& s,long p1);
++uint64_t seqpkmer(const eseq& s,long p1);
+ void invertstr(estr& str)
+ {
+   int i;
+diff --git a/eseqdb.cpp b/eseqdb.cpp
+index eda849f..8fdd79f 100644
+--- a/eseqdb.cpp
++++ b/eseqdb.cpp
+@@ -1079,6 +1079,27 @@ int eseqdb::processQueryFASTQ(const estr &fname, void (*taskfunc)(),
+   return (0);
+ }
+ 
++#ifdef MAPSEQ_NO_THREADS
++// No pthreads (the wasm build): the reader cannot wait for a worker to hand a buffer
++// back, so it takes a new one, and the search runs on this thread once the input is
++// read. Same order as -nthreads 1.
++// ponytail: holds every query in memory; fine for per-genome home queries, stream if
++// the browser ever maps reads.
++static estrarrayof<eseq> *newSeqBuffer() {
++  estrarrayof<eseq> *sarr = new estrarrayof<eseq>;
++  for (int j = 0; j < 100; ++j)
++    sarr->add(estr(), eseq());
++  return sarr;
++}
++#define SBUFFER_WAIT()                                                         \
++  if (mtdata.sbuffer.size() == 0)                                              \
++  mtdata.sbuffer.add(newSeqBuffer())
++#else
++#define SBUFFER_WAIT()                                                         \
++  while (mtdata.sbuffer.size() == 0)                                           \
++  mtdata.sbufferSignal.wait(mtdata.m)
++#endif
++
+ int eseqdb::processQueryFASTA(const estr &fname, void (*taskfunc)(),
+                               ethreads &t) {
+   etimer t1;
+@@ -1102,7 +1123,9 @@ int eseqdb::processQueryFASTA(const estr &fname, void (*taskfunc)(),
+   mtdata.output.clear();
+ 
+   t1.reset();
++#ifndef MAPSEQ_NO_THREADS
+   t.run(taskfunc, evararray());
++#endif
+ 
+   mtdata.sbuffer.reserve(t.threads.size() * 2);
+   for (int i = 0; i < t.threads.size() * 2; ++i) {
+@@ -1128,8 +1151,7 @@ int eseqdb::processQueryFASTA(const estr &fname, void (*taskfunc)(),
+   while (!f.eof()) {
+     if (cbuf == 0x00) {
+       mtdata.m.lock();
+-      while (mtdata.sbuffer.size() == 0)
+-        mtdata.sbufferSignal.wait(mtdata.m);
++      SBUFFER_WAIT();
+       cbuf = mtdata.sbuffer[mtdata.sbuffer.size() - 1];
+       mtdata.sbuffer.erase(mtdata.sbuffer.size() - 1);
+       mtdata.m.unlock();
+@@ -1169,8 +1191,7 @@ int eseqdb::processQueryFASTA(const estr &fname, void (*taskfunc)(),
+           mtdata.m.lock();
+           mtdata.seqs.add(cbuf);
+           mtdata.seqsSignal.signal();
+-          while (mtdata.sbuffer.size() == 0)
+-            mtdata.sbufferSignal.wait(mtdata.m);
++          SBUFFER_WAIT();
+           cbuf = mtdata.sbuffer[mtdata.sbuffer.size() - 1];
+           mtdata.sbuffer.erase(mtdata.sbuffer.size() - 1);
+           mtdata.m.unlock();
+@@ -1219,7 +1240,11 @@ int eseqdb::processQueryFASTA(const estr &fname, void (*taskfunc)(),
+ 
+   fprintf(stderr, "\r# processing input... %li\n", seqcount);
+   f.close();
++#ifdef MAPSEQ_NO_THREADS
++  taskfunc(); // every buffer is queued and finished is set, so it drains them and returns
++#else
+   t.wait();
++#endif
+   cerr << "# done processing " << seqcount << " seqs (" << t1.lap() * 0.001
+        << "s)" << endl;
+   return (reterr);
+@@ -1884,8 +1909,8 @@ inline void sumcounts(unsigned char *tncount, int p1, uint64_t tmpnuc) {
+   //  uint2hex(tmpstr3,tncount[p1]) << endl;
+ }
+ 
+-unsigned long seqkmer(const eseq &s, long p1) {
+-  unsigned long *pstr1 = reinterpret_cast<unsigned long *>(s.seq._str);
++uint64_t seqkmer(const eseq &s, long p1) {
++  uint64_t *pstr1 = reinterpret_cast<uint64_t *>(s.seq._str);
+   return (((pstr1[p1 / 32u] >> (2u * (p1 % 32u))) |
+            ((pstr1[p1 / 32u + 1u] << (64u - 2u * (p1 % 32u))) &
+             safe_shift[p1 % 32u])) &
+@@ -1953,9 +1978,9 @@ void find_diags(const eseq &s1, const eseq &s2, long s1_start, long s1_end,
+                 euintarray &kmerpos1, int offset1, esearchws &sws,
+                 ebasicarray<ediag> &diags) {
+   long p1, p2;
+-  unsigned long *pstr1 = reinterpret_cast<unsigned long *>(s1.seq._str);
+-  unsigned long *pstr2 = reinterpret_cast<unsigned long *>(s2.seq._str);
+-  unsigned long v1, v2;
++  uint64_t *pstr1 = reinterpret_cast<uint64_t *>(s1.seq._str);
++  uint64_t *pstr2 = reinterpret_cast<uint64_t *>(s2.seq._str);
++  uint64_t v1, v2;
+   long lastkmerlen, lastkmerpos, lastndelta;
+   long s1_len = s1_end - s1_start;
+   int k;
+@@ -2231,9 +2256,9 @@ void pseqident_local(const eseq &s1, euintarray &kmerpos1, unsigned int offset1,
+                      const epalignscore &pas, long s1_start = 0,
+                      long s1_end = 0) {
+   long p1, p2;
+-  unsigned long *pstr1 = reinterpret_cast<unsigned long *>(s1.seq._str);
+-  unsigned long *pstr2 = reinterpret_cast<unsigned long *>(s2.seq._str);
+-  unsigned long v1, v2;
++  uint64_t *pstr1 = reinterpret_cast<uint64_t *>(s1.seq._str);
++  uint64_t *pstr2 = reinterpret_cast<uint64_t *>(s2.seq._str);
++  uint64_t v1, v2;
+   long lastkmerlen, lastkmerpos, lastndelta;
+   if (s1_end == 0)
+     s1_end = s1.seqlen;
+@@ -3044,8 +3069,8 @@ void seqident_global(const estr &s1id, const estr &s2id, const eseq &s1,
+ }
+ 
+ void setpkmerpos(euintarray &kmerpos, eseq &s, unsigned int offset) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p;
+   for (p = 0; p + 32 < s.seqlen; p += k) {
+@@ -3063,8 +3088,8 @@ void setpkmerpos(euintarray &kmerpos, eseq &s, unsigned int offset) {
+ }
+ 
+ void setkmerpos(euintarray &kmerpos, eseq &s, unsigned int offset) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p;
+   for (p = 0; p + 32 < s.seqlen; p += 32 - KMERSIZE) {
+@@ -3080,9 +3105,9 @@ void setkmerpos(euintarray &kmerpos, eseq &s, unsigned int offset) {
+ }
+ 
+ void setkmerpos(euintarray &kmerpos, eseq &s, unsigned int offset,
+-                unsigned long start, unsigned long end) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                uint64_t start, uint64_t end) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p;
+   for (p = start; p + 32 < end; p += 32 - KMERSIZE) {
+@@ -3106,8 +3131,8 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+   for (int i = 0; i < seqids.size(); ++i) {
+     if (seqids[i] < seqs.size()) {
+       eseq &s(seqs.values(seqids[i]));
+-      unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-      unsigned long v;
++      uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++      uint64_t v;
+       kmerpos = -long(KMERSIZE2);
+       for (p = 0; p + 32 < s.seqlen; p += 32 - KMERSIZE2) {
+         v = pstr[p / 32u] >> (2u * (p % 32u));
+@@ -3117,7 +3142,7 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+           if (kmermask[v & KMERMASK2] == maskid) {
+             //          if
+             //          ((kmermask[(v&KMERMASK)/64u]>>((v&KMERMASK)%64u))&0x01ul){
+-            unsigned long d = p + k - kmerpos;
++            uint64_t d = p + k - kmerpos;
+             if (d > KMERSIZE2)
+               d = KMERSIZE2;
+             idcount[i] += d;
+@@ -3131,7 +3156,7 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+         if (kmermask[v & KMERMASK2] == maskid) {
+           //        if
+           //        ((kmermask[(v&KMERMASK)/64u]>>((v&KMERMASK)%64u))&0x01ul){
+-          unsigned long d = p + k - kmerpos;
++          uint64_t d = p + k - kmerpos;
+           if (d > KMERSIZE2)
+             d = KMERSIZE2;
+           idcount[i] += d;
+@@ -3140,8 +3165,8 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+       }
+     } else {
+       eseq &s(seqs.values(seqids[i] - seqs.size()));
+-      unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-      unsigned long v;
++      uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++      uint64_t v;
+       kmerpos = -long(KMERSIZE2);
+       for (p = 0; p + 32 < s.seqlen; p += 32 - KMERSIZE2) {
+         v = pstr[p / 32u] >> (2u * (p % 32u));
+@@ -3151,7 +3176,7 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+           //          uint32_t tmpv=kmer_rev_lt[v&KMERMASK];
+           //          if ((kmermask[tmpv/64u]>>(tmpv%64u))&0x01ul){
+           if (kmermask[kmer_rev_lt2[v & KMERMASK2]] == maskid) {
+-            unsigned long d = p + k - kmerpos;
++            uint64_t d = p + k - kmerpos;
+             if (d > KMERSIZE2)
+               d = KMERSIZE2;
+             idcount[i] += d;
+@@ -3165,7 +3190,7 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+         //        uint32_t tmpv=kmer_rev_lt[v&KMERMASK];
+         //        if ((kmermask[tmpv/64u]>>(tmpv%64u))&0x01ul){
+         if (kmermask[kmer_rev_lt2[v & KMERMASK2]] == maskid) {
+-          unsigned long d = p + k - kmerpos;
++          uint64_t d = p + k - kmerpos;
+           if (d > KMERSIZE2)
+             d = KMERSIZE2;
+           idcount[i] += d;
+@@ -3177,10 +3202,10 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+ }
+ 
+ void setkmermask(euintarray &kmermask, eseq &s, unsigned int maskid,
+-                 unsigned int *akmers, unsigned long akmask,
+-                 unsigned long start, unsigned long end) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                 unsigned int *akmers, uint64_t akmask,
++                 uint64_t start, uint64_t end) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   //  unsigned int akmask=0xFul;
+   int k;
+   long p;
+@@ -3205,8 +3230,8 @@ void setkmermask(euintarray &kmermask, eseq &s, unsigned int maskid,
+ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+                       ebasicarray<uint32_t> &idcount, eintarray &kmerpos,
+                       const euintarray &otukmersize) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p = 0;
+   for (; p < long(s.seqlen) - 32; p += 32 - KMERSIZE) {
+@@ -3218,7 +3243,7 @@ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+       unsigned int otuindsize = otukmersize[v & KMERMASK];
+       for (unsigned int l = 0; l < otuindsize; ++l) {
+         unsigned int tl = otuind[l];
+-        unsigned long d = p + k - kmerpos[tl];
++        uint64_t d = p + k - kmerpos[tl];
+         if (d > KMERSIZE)
+           d = KMERSIZE;
+         //          if (d==1 || d==KMERSIZE)
+@@ -3239,7 +3264,7 @@ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+     unsigned int otuindsize = otukmersize[v & KMERMASK];
+     for (unsigned int l = 0; l < otuindsize; ++l) {
+       unsigned int tl = otuind[l];
+-      unsigned long d = p + k - kmerpos[tl];
++      uint64_t d = p + k - kmerpos[tl];
+       if (d > KMERSIZE)
+         d = KMERSIZE;
+       //        if (d==1 || d==KMERSIZE)
+@@ -3252,8 +3277,8 @@ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+ 
+ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+                       ebasicarray<uint32_t> &idcount, eintarray &kmerpos) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p = 0;
+   for (; p < long(s.seqlen) - 32; p += 32 - KMERSIZE) {
+@@ -3264,7 +3289,7 @@ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+       ekmerarray &otuind(otukmers[v & KMERMASK]);
+       for (unsigned int l = 0; l < otuind.size(); ++l) {
+         unsigned int tl = otuind[l];
+-        unsigned long d = p + k - kmerpos[tl];
++        uint64_t d = p + k - kmerpos[tl];
+         if (d > KMERSIZE)
+           d = KMERSIZE;
+         //          if (d==1 || d==KMERSIZE)
+@@ -3284,7 +3309,7 @@ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+     ekmerarray &otuind(otukmers[v & KMERMASK]);
+     for (unsigned int l = 0; l < otuind.size(); ++l) {
+       unsigned int tl = otuind[l];
+-      unsigned long d = p + k - kmerpos[tl];
++      uint64_t d = p + k - kmerpos[tl];
+       if (d > KMERSIZE)
+         d = KMERSIZE;
+       //        if (d==1 || d==KMERSIZE)
+@@ -3296,12 +3321,12 @@ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+ }
+ 
+ void kmercount_both_nopos2_skip(int scount, ebasicarray<ekmerarray> &otukmers,
+-                                eseq &s, unsigned long start, unsigned long end,
++                                eseq &s, uint64_t start, uint64_t end,
+                                 eintarray &idcount, eintarray &kmerpos,
+-                                unsigned int *akmers, unsigned long akmask,
++                                unsigned int *akmers, uint64_t akmask,
+                                 int skipn) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p = start;
+   for (; p + 32 < end; p += 32 - KMERSIZE) {
+@@ -3354,12 +3379,12 @@ void kmercount_both_nopos2_skip(int scount, ebasicarray<ekmerarray> &otukmers,
+ }
+ 
+ void kmercount_both_prot_skip(int scount, ebasicarray<ekmerarray> &otukmers,
+-                              eseq &s, unsigned long start, unsigned long end,
++                              eseq &s, uint64_t start, uint64_t end,
+                               eintarray &idcount, eintarray &kmerpos,
+-                              unsigned int *akmers, unsigned long akmask,
++                              unsigned int *akmers, uint64_t akmask,
+                               int skipn) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p = start;
+   for (; p + 32 < end; p += 32 - PKMERSIZE) {
+@@ -3420,9 +3445,9 @@ void kmercount_both_prot_skip(int scount, ebasicarray<ekmerarray> &otukmers,
+ 
+ void otukmeradd(ebasicarray<ekmerarray> &otukmers, int i, eseq &s,
+                 eintarray &tmpkmers, int ti, unsigned int *akmers,
+-                unsigned long akmask, euintarray &kmermask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                uint64_t akmask, euintarray &kmermask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   long p;
+   int k;
+   for (p = 0; p < s.seqlen - 32; p += 32 - KMERSIZE) {
+@@ -3459,9 +3484,9 @@ void otukmeradd(ebasicarray<ekmerarray> &otukmers, int i, eseq &s,
+ 
+ void otukmeradd(ebasicarray<ekmerarray> &otukmers, int i, eseq &s,
+                 eintarray &tmpkmers, int ti, unsigned int *akmers,
+-                unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   long p;
+   int k;
+   for (p = 0; p < s.seqlen - 32; p += 32 - KMERSIZE) {
+@@ -3498,9 +3523,9 @@ void otukmeradd(ebasicarray<ekmerarray> &otukmers, int i, eseq &s,
+ 
+ void otukmeradd(ebasicarray<deque<int>> &otukmers, int i, eseq &s,
+                 eintarray &tmpkmers, int ti, unsigned int *akmers,
+-                unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   long p;
+   int k;
+   for (p = 0; p < s.seqlen - 32; p += 32 - KMERSIZE) {
+diff --git a/eseqdb.h b/eseqdb.h
+index 354fc9c..3aaae0d 100644
+--- a/eseqdb.h
++++ b/eseqdb.h
+@@ -224,7 +224,7 @@ void taxScoreSum(edoublearray &taxscores, epredinfo &pinfo, etax &tax,
+ 
+ void otukmeradd(ebasicarray<ekmerarray> &otukmers, int i, eseq &s,
+                 eintarray &tmpkmers, int ti, unsigned int *akmers,
+-                unsigned long akmask);
++                uint64_t akmask);
+ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+                       ebasicarray<uint32_t> &idcount, eintarray &kmerpos);
+ void kmercount_single(ebasicarray<ekmerarray> &otukmers, eseq &s,
+diff --git a/mapseq.cpp b/mapseq.cpp
+index 34fefaa..91f0683 100644
+--- a/mapseq.cpp
++++ b/mapseq.cpp
+@@ -128,7 +128,7 @@ uint32_t chr2kmer(const char *str) {
+           (seq_comp_table[(tmp[1] >> 16u) & 0xffffu] << 12u));
+ }
+ 
+-estr long2str(unsigned long kmer) {
++estr long2str(uint64_t kmer) {
+   estr tmpstr;
+   for (int i = 0; i < 64u; i += 2u, kmer >>= 2u) {
+     switch (0x03u & kmer) {
+@@ -192,8 +192,8 @@ public:
+   earray<eintarray> otus;
+ };
+ 
+-unsigned long seqrevkmer(const eseq &s, long p1) {
+-  unsigned long *pstr1 = reinterpret_cast<unsigned long *>(s.seq._str);
++uint64_t seqrevkmer(const eseq &s, long p1) {
++  uint64_t *pstr1 = reinterpret_cast<uint64_t *>(s.seq._str);
+   p1 = s.seqlen - p1;
+   return (kmer_rev_lt[((pstr1[p1 / 32u] >> (2u * (p1 % 32u))) |
+                        ((pstr1[p1 / 32u + 1u] << (64u - 2u * (p1 % 32u))) &
+@@ -240,9 +240,9 @@ eseqdb db;
+ 
+ /*
+ void seqident_seg_left(const eseq& s1,int p1,const eseq& s2,int p2,ealigndata&
+-adata,const ealignscore& as){ unsigned long *pstr1=reinterpret_cast<unsigned
+-long*>(s1.seq._str); unsigned long *pstr2=reinterpret_cast<unsigned
+-long*>(s2.seq._str); unsigned long v1,v2; unsigned char tmp[5]; int k; int itmp;
++adata,const ealignscore& as){ uint64_t *pstr1=reinterpret_cast<unsigned
++long*>(s1.seq._str); uint64_t *pstr2=reinterpret_cast<unsigned
++long*>(s2.seq._str); uint64_t v1,v2; unsigned char tmp[5]; int k; int itmp;
+ 
+   if (p1==0 || p2==0) return;
+ 
+@@ -353,9 +353,9 @@ long2str(((0x1ul<<(l*2u))-1ul)) << endl; adata.matches+=tmp[0]-(IKMERSIZE-l);
+ 
+ /*
+ void seqident_seg_left_local(const eseq& s1,long p1,const eseq& s2,long
+-p2,ealigndata& adata,const ealignscore& as){ unsigned long
+-*pstr1=reinterpret_cast<unsigned long*>(s1.seq._str); unsigned long
+-*pstr2=reinterpret_cast<unsigned long*>(s2.seq._str); unsigned long v1,v2;
++p2,ealigndata& adata,const ealignscore& as){ uint64_t
++*pstr1=reinterpret_cast<uint64_t*>(s1.seq._str); uint64_t
++*pstr2=reinterpret_cast<uint64_t*>(s2.seq._str); uint64_t v1,v2;
+   unsigned char tmp[5];
+   int k;
+   int itmp;
+@@ -470,9 +470,9 @@ long2str(((0x1ul<<(l*2u))-1ul)) << endl; adata.matches+=tmp[0]-(IKMERSIZE-l);
+ }
+ 
+ void seqident_seg_local_right(const eseq& s1,long p1,long e1,const eseq& s2,long
+-p2,long e2,ealigndata& adata,ealignscore& as){ unsigned long
+-*pstr1=reinterpret_cast<unsigned long*>(s1.seq._str); unsigned long
+-*pstr2=reinterpret_cast<unsigned long*>(s2.seq._str); unsigned long v1,v2;
++p2,long e2,ealigndata& adata,ealignscore& as){ uint64_t
++*pstr1=reinterpret_cast<uint64_t*>(s1.seq._str); uint64_t
++*pstr2=reinterpret_cast<uint64_t*>(s2.seq._str); uint64_t v1,v2;
+   unsigned char tmp[5];
+   int k;
+   int itmp;
+@@ -559,9 +559,9 @@ sumcounts(tncount,p1,seq_alignment_lt[(v1^v2)&IKMERMASK]&((0x1ul<<(l*8u))-1ul));
+ 
+ 
+ void seqident_seg_nogaps(const eseq& s1,long p1,long e1,const eseq& s2,long
+-p2,long e2,ealigndata& adata,const ealignscore& as){ unsigned long
+-*pstr1=reinterpret_cast<unsigned long*>(s1.seq._str); unsigned long
+-*pstr2=reinterpret_cast<unsigned long*>(s2.seq._str); unsigned long v1,v2;
++p2,long e2,ealigndata& adata,const ealignscore& as){ uint64_t
++*pstr1=reinterpret_cast<uint64_t*>(s1.seq._str); uint64_t
++*pstr2=reinterpret_cast<uint64_t*>(s2.seq._str); uint64_t v1,v2;
+   unsigned char tmp;
+   int k;
+   int itmp;
+@@ -618,9 +618,9 @@ k+=IKMERSIZE,v1>>=IKMERSIZE*2u,v2>>=IKMERSIZE*2u){
+ 
+ 
+ void seqident_seg(const eseq& s1,long p1,long e1,const eseq& s2,long p2,long
+-e2,ealigndata& adata,const ealignscore& as){ unsigned long
+-*pstr1=reinterpret_cast<unsigned long*>(s1.seq._str); unsigned long
+-*pstr2=reinterpret_cast<unsigned long*>(s2.seq._str); unsigned long v1,v2;
++e2,ealigndata& adata,const ealignscore& as){ uint64_t
++*pstr1=reinterpret_cast<uint64_t*>(s1.seq._str); uint64_t
++*pstr2=reinterpret_cast<uint64_t*>(s2.seq._str); uint64_t v1,v2;
+   unsigned char tmp[5];
+   int k;
+   int itmp;
+@@ -719,9 +719,9 @@ long2str(((0x1ul<<(l*2u))-1ul)) << endl; adata.matches+=tmp[0]-(IKMERSIZE-l);
+ 
+ 
+ void seqident_seg(const eseq& s1,long p1,long e1,const eseq& s2,long p2,long
+-e2,ealigndata& adata,unsigned char *tncount){ unsigned long
+-*pstr1=reinterpret_cast<unsigned long*>(s1.seq._str); unsigned long
+-*pstr2=reinterpret_cast<unsigned long*>(s2.seq._str); unsigned long v1,v2;
++e2,ealigndata& adata,unsigned char *tncount){ uint64_t
++*pstr1=reinterpret_cast<uint64_t*>(s1.seq._str); uint64_t
++*pstr2=reinterpret_cast<uint64_t*>(s2.seq._str); uint64_t v1,v2;
+   unsigned char tmp[5];
+   int k;
+   int itmp;
+@@ -818,9 +818,9 @@ long2str(((0x1ul<<(l*2u))-1ul)) << endl; adata.matches+=tmp[0]-(IKMERSIZE-l);
+ }
+ 
+ void seqident_rev_seg(const eseq& s1,long p1,long e1,const eseq& s2,long p2,long
+-e2,ealigndata& adata){ unsigned long *pstr1=reinterpret_cast<unsigned
+-long*>(s1.seq._str); unsigned long *pstr2=reinterpret_cast<unsigned
+-long*>(s2.seq._str); unsigned long v1,v2; unsigned char tmp[5]; int k; int itmp;
++e2,ealigndata& adata){ uint64_t *pstr1=reinterpret_cast<unsigned
++long*>(s1.seq._str); uint64_t *pstr2=reinterpret_cast<unsigned
++long*>(s2.seq._str); uint64_t v1,v2; unsigned char tmp[5]; int k; int itmp;
+ 
+ //  cout << "id: " << p1 << "," << e1 << " :: " << p2 << "," <<e2 << " len1: "
+ << e1-p1 << " len2: " << e2-p2 << endl; for (; p1<e1-32 && p2<e2-32;
+@@ -914,9 +914,9 @@ void seqident_rev(const eseq& s1,long offset1,eintarray& kmerpos1,const eseq&
+ s2,long offset2,eintarray& kmerpos2,ealigndata& adata)
+ {
+   long p1,p2;
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(s1.seq._str);
+-  unsigned long *pstr2=reinterpret_cast<unsigned long*>(s2.seq._str);
+-  unsigned long v1,v2;
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(s1.seq._str);
++  uint64_t *pstr2=reinterpret_cast<uint64_t*>(s2.seq._str);
++  uint64_t v1,v2;
+   long ndelta=-s1.seqlen-s2.seqlen;
+   long lastkmerlen,lastkmerpos,lastndelta;
+ 
+@@ -1042,9 +1042,9 @@ void seqident(const eseq& s1,int offset1,eintarray& kmerpos1,const eseq& s2,int
+ offset2,eintarray& kmerpos2,ealigndata& adata,unsigned char *tncounts)
+ {
+   int p1,p2;
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(s1.seq._str);
+-  unsigned long *pstr2=reinterpret_cast<unsigned long*>(s2.seq._str);
+-  unsigned long v1,v2;
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(s1.seq._str);
++  uint64_t *pstr2=reinterpret_cast<uint64_t*>(s2.seq._str);
++  uint64_t v1,v2;
+   int ndelta=-s1.seqlen-s2.seqlen;
+   int lastkmerlen,lastkmerpos,lastndelta;
+ 
+@@ -1211,9 +1211,9 @@ void seqident_local_fast(const eseq& s1,eintarray& kmerpos1,const eseq&
+ s2,ealigndata& adata,esearchws& sws,const ealignscore& as)
+ {
+   long p1,p2;
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(s1.seq._str);
+-  unsigned long *pstr2=reinterpret_cast<unsigned long*>(s2.seq._str);
+-  unsigned long v1,v2;
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(s1.seq._str);
++  uint64_t *pstr2=reinterpret_cast<uint64_t*>(s2.seq._str);
++  uint64_t v1,v2;
+   long lastkmerlen,lastkmerpos,lastndelta;
+ 
+ //  for (int i=0; i<11; ++i)
+@@ -1428,9 +1428,9 @@ void seqident_global(const eseq& s1,eintarray& kmerpos1,const eseq&
+ s2,ealigndata& adata,esearchws& sws,const ealignscore& as)
+ {
+   long p1,p2;
+-  unsigned long *pstr1=reinterpret_cast<unsigned long*>(s1.seq._str);
+-  unsigned long *pstr2=reinterpret_cast<unsigned long*>(s2.seq._str);
+-  unsigned long v1,v2;
++  uint64_t *pstr1=reinterpret_cast<uint64_t*>(s1.seq._str);
++  uint64_t *pstr2=reinterpret_cast<uint64_t*>(s2.seq._str);
++  uint64_t v1,v2;
+   long lastkmerlen,lastkmerpos,lastndelta;
+ 
+ //  for (int i=0; i<11; ++i)
+@@ -1710,15 +1710,15 @@ adata.mismatches << " gaps: " << adata.gaps << endl);
+ 
+ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+                     uint64_t *kmermask, unsigned int maskid, eintarray &idcount,
+-                    unsigned int *akmers, unsigned long akmask) {
++                    unsigned int *akmers, uint64_t akmask) {
+   int k;
+   long p;
+   long kmerpos;
+   for (int i = 0; i < seqids.size(); ++i) {
+     if (seqids[i] < seqs.size()) {
+       eseq &s(seqs.values(seqids[i]));
+-      unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-      unsigned long v;
++      uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++      uint64_t v;
+       kmerpos = -long(KMERSIZE2);
+       for (p = 0; p + 32 < s.seqlen; p += 32 - KMERSIZE2) {
+         v = pstr[p / 32u] >> (2u * (p % 32u));
+@@ -1727,7 +1727,7 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+         for (k = 0; k + KMERSIZE2 < 32; ++k, v >>= 2u) {
+           if ((kmermask[(v & KMERMASK2) / 64u] >> ((v & KMERMASK2) % 64u)) &
+               0x01ul) {
+-            unsigned long d = p + k - kmerpos;
++            uint64_t d = p + k - kmerpos;
+             if (d > KMERSIZE2)
+               d = KMERSIZE2;
+             idcount[i] += d;
+@@ -1741,7 +1741,7 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+       for (k = 0; p + k + KMERSIZE2 < s.seqlen; ++k, v >>= 2u) {
+         if ((kmermask[(v & KMERMASK2) / 64u] >> ((v & KMERMASK2) % 64u)) &
+             0x01ul) {
+-          unsigned long d = p + k - kmerpos;
++          uint64_t d = p + k - kmerpos;
+           if (d > KMERSIZE2)
+             d = KMERSIZE2;
+           idcount[i] += d;
+@@ -1751,8 +1751,8 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+       }
+     } else {
+       eseq &s(seqs.values(seqids[i] - seqs.size()));
+-      unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-      unsigned long v;
++      uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++      uint64_t v;
+       kmerpos = -long(KMERSIZE2);
+       for (p = 0; p + 32 < s.seqlen; p += 32 - KMERSIZE2) {
+         v = pstr[p / 32u] >> (2u * (p % 32u));
+@@ -1761,7 +1761,7 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+         for (k = 0; k + KMERSIZE2 < 32; ++k, v >>= 2u) {
+           uint32_t tmpv = kmer_rev_lt2[v & KMERMASK2];
+           if ((kmermask[tmpv / 64u] >> (tmpv % 64u)) & 0x01ul) {
+-            unsigned long d = p + k - kmerpos;
++            uint64_t d = p + k - kmerpos;
+             if (d > KMERSIZE2)
+               d = KMERSIZE2;
+             idcount[i] += d;
+@@ -1775,7 +1775,7 @@ void kmercount_mask(estrarrayof<eseq> &seqs, eintarray &seqids,
+       for (k = 0; p + k + KMERSIZE2 < s.seqlen; ++k, v >>= 2u) {
+         uint32_t tmpv = kmer_rev_lt[v & KMERMASK2];
+         if ((kmermask[tmpv / 64u] >> (tmpv % 64u)) & 0x01ul) {
+-          unsigned long d = p + k - kmerpos;
++          uint64_t d = p + k - kmerpos;
+           if (d > KMERSIZE2)
+             d = KMERSIZE2;
+           idcount[i] += d;
+@@ -1794,8 +1794,8 @@ void kmercount_mask_single(eseq &s, euintarray &kmermask, unsigned int maskpos,
+   long kmerpos, kmerposrev;
+   idcount[0] = 0;
+   idcount[1] = 0;
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   kmerpos = -long(KMERSIZE2);
+   kmerposrev = -long(KMERSIZE2);
+   for (p = 0; p + 32 < s.seqlen; p += 32 - KMERSIZE2) {
+@@ -1803,14 +1803,14 @@ void kmercount_mask_single(eseq &s, euintarray &kmermask, unsigned int maskpos,
+     v |= (pstr[p / 32u + 1u] << (64u - 2u * (p % 32u))) & safe_shift[p % 32u];
+     for (k = 0; k + KMERSIZE2 < 32; ++k, v >>= 2u) {
+       if (kmermask[v & KMERMASK2] > maskpos) {
+-        unsigned long d = p + k - kmerpos;
++        uint64_t d = p + k - kmerpos;
+         if (d > KMERSIZE2)
+           d = KMERSIZE2;
+         idcount[0] += d;
+         kmerpos = p + k;
+       }
+       if (kmermask[kmer_rev_lt2[v & KMERMASK2]] > maskpos) {
+-        unsigned long d = p + k - kmerposrev;
++        uint64_t d = p + k - kmerposrev;
+         if (d > KMERSIZE2)
+           d = KMERSIZE2;
+         idcount[1] += d;
+@@ -1822,14 +1822,14 @@ void kmercount_mask_single(eseq &s, euintarray &kmermask, unsigned int maskpos,
+   v |= (pstr[p / 32u + 1u] << (64u - 2u * (p % 32u))) & safe_shift[p % 32u];
+   for (k = 0; p + k + KMERSIZE2 < s.seqlen; ++k, v >>= 2u) {
+     if (kmermask[v & KMERMASK2] > maskpos) {
+-      unsigned long d = p + k - kmerpos;
++      uint64_t d = p + k - kmerpos;
+       if (d > KMERSIZE2)
+         d = KMERSIZE2;
+       idcount[0] += d;
+       kmerpos = p + k;
+     }
+     if (kmermask[kmer_rev_lt2[v & KMERMASK2]] > maskpos) {
+-      unsigned long d = p + k - kmerposrev;
++      uint64_t d = p + k - kmerposrev;
+       if (d > KMERSIZE2)
+         d = KMERSIZE2;
+       idcount[1] += d;
+@@ -1839,9 +1839,9 @@ void kmercount_mask_single(eseq &s, euintarray &kmermask, unsigned int maskpos,
+ }
+ 
+ void setkmermask(uint64_t *kmermask, eseq &s, unsigned int *akmers,
+-                 unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                 uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   //  unsigned int akmask=0xFul;
+   int k;
+   long p;
+@@ -1866,8 +1866,8 @@ void setkmermask(uint64_t *kmermask, eseq &s, unsigned int *akmers,
+ }
+ 
+ void setkmermask(eintarray &kmermask, eseq &s, int maskid) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   //  unsigned int akmask=0xFul;
+   int k;
+   long p;
+@@ -1884,9 +1884,9 @@ void setkmermask(eintarray &kmermask, eseq &s, int maskid) {
+ }
+ 
+ void setkmermask(euintarray &kmermask, eseq &s, unsigned int maskid,
+-                 unsigned int *akmers, unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                 unsigned int *akmers, uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   //  unsigned int akmask=0xFul;
+   int k;
+   long p;
+@@ -1914,8 +1914,8 @@ void kmercount_single3(ebasicarray<deque<int> *> &otukmers, eseq &s,
+ // void kmercount_single2(ebasicarray<deque<int>*>& otukmers,eseq& s,uint32_t
+ // rp,eintarray& idcount,eintarray& kmerpos)
+ {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   int p = 0;
+   sp <<= 10u;
+@@ -1976,8 +1976,8 @@ void kmercount_single2(ebasicarray<deque<int> *> &otukmers, eseq &s,
+ // void kmercount_single2(ebasicarray<deque<int>*>& otukmers,eseq& s,uint32_t
+ // rp,eintarray& idcount,eintarray& kmerpos)
+ {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   int p = 0;
+   for (; p < long(s.seqlen) - 32; p += 32 - KMERSIZE) {
+@@ -2029,9 +2029,9 @@ int16_t idc_lt[2] = {1, -1};
+ 
+ void kmercount_both_nopos2(int scount, ebasicarray<ekmerarray> &otukmers,
+                            eseq &s, eintarray &idcount, eintarray &kmerpos,
+-                           unsigned int *akmers, unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                           unsigned int *akmers, uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p = 0;
+   for (; p + 32 < s.seqlen; p += 32 - KMERSIZE) {
+@@ -2077,9 +2077,9 @@ void kmercount_both_nopos2(int scount, ebasicarray<ekmerarray> &otukmers,
+ 
+ void kmercount_both_nopos(int scount, ebasicarray<deque<int>> &otukmers,
+                           eseq &s, eintarray &idcount, eintarray &kmerpos,
+-                          unsigned int *akmers, unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                          unsigned int *akmers, uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p = 0;
+   for (; p + 32 < s.seqlen; p += 32 - KMERSIZE) {
+@@ -2125,9 +2125,9 @@ void kmercount_both_nopos(int scount, ebasicarray<deque<int>> &otukmers,
+ 
+ void kmercount_both2(int scount, ebasicarray<deque<int>> &otukmers, eseq &s,
+                      eintarray &idcount, eintarray &kmerpos,
+-                     unsigned int *akmers, unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                     unsigned int *akmers, uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p = 0;
+   for (; p + 32 < s.seqlen; p += 32 - KMERSIZE) {
+@@ -2198,9 +2198,9 @@ void kmercount_both2(int scount, ebasicarray<deque<int>> &otukmers, eseq &s,
+ 
+ void kmercount_both(int scount, ebasicarray<deque<int>> &otukmers, eseq &s,
+                     ebasicarray<uint32_t> &idcount, uint64_t *bitmask,
+-                    unsigned int *akmers, unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                    unsigned int *akmers, uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p = 0;
+   for (; p + 32 < s.seqlen; p += 32 - KMERSIZE) {
+@@ -2290,8 +2290,8 @@ void kmercount(earray<eintarray> &otus, ebasicarray<eintarray *> &otukmers,
+                int seqcount, eseq &s, eintarray &idcount, eintarray &kmerpos,
+                eintarray &tmpkmers, eintarray &seqkmers, eintarray &revtmpkmers,
+                eintarray &revseqkmers) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   int p = 0;
+   for (; p < int(s.seqlen) - 32; p += 32 - KMERSIZE) {
+@@ -2374,9 +2374,9 @@ void kmercount_single_nopos(ebasicarray<ekmerarray> &otukmers, eseq &s,
+                             uint64_t *bitmask, ebasicarray<uint32_t> &idcount,
+                             eintarray &tmpkmers, int ti, int &kmercount,
+                             uint32_t &bid, short &bcount, unsigned int *akmers,
+-                            unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                            uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   int k;
+   long p = 0;
+   kmercount = 0;
+@@ -2386,7 +2386,7 @@ void kmercount_single_nopos(ebasicarray<ekmerarray> &otukmers, eseq &s,
+     v = pstr[p / 32u] >> (2u * (p % 32u));
+     v |= (pstr[p / 32u + 1u] << (64u - 2u * (p % 32u))) & safe_shift[p % 32u];
+     for (k = 0; k < 32 - KMERSIZE; ++k, v >>= 2u) {
+-      unsigned long kmer = v & KMERMASK;
++      uint64_t kmer = v & KMERMASK;
+       if (akmers[v & akmask] == 0x0u || tmpkmers[kmer] == ti)
+         continue;
+       ++kmercount;
+@@ -2410,7 +2410,7 @@ void kmercount_single_nopos(ebasicarray<ekmerarray> &otukmers, eseq &s,
+   v = pstr[p / 32u] >> (2u * (p % 32u));
+   v |= (pstr[p / 32u + 1u] << (64u - 2u * (p % 32u))) & safe_shift[p % 32u];
+   for (k = 0; p + k < int(s.seqlen) - int(KMERSIZE); ++k, v >>= 2u) {
+-    unsigned long kmer = v & KMERMASK;
++    uint64_t kmer = v & KMERMASK;
+     if (akmers[v & akmask] == 0x0u || tmpkmers[kmer] == ti)
+       continue;
+     ++kmercount;
+@@ -2431,13 +2431,13 @@ void kmercount_single_nopos(ebasicarray<ekmerarray> &otukmers, eseq &s,
+ 
+ void otuaddkmerdiff(ebasicarray<ekmerarray> &otukmers, eseq &s1, eseq &s2,
+                     eintarray &tmpkmers, int ti, int pi, unsigned int *akmers,
+-                    unsigned long akmask) {
+-  unsigned long v;
++                    uint64_t akmask) {
++  uint64_t v;
+   long p;
+   int k;
+-  unsigned long *pstr;
++  uint64_t *pstr;
+ 
+-  pstr = reinterpret_cast<unsigned long *>(s1.seq._str);
++  pstr = reinterpret_cast<uint64_t *>(s1.seq._str);
+   for (p = 0; p < s1.seqlen - 32; p += 32 - KMERSIZE) {
+     v = pstr[p / 32u] >> (2u * (p % 32u));
+     v |= (pstr[p / 32u + 1u] << (64u - 2u * (p % 32u))) & safe_shift[p % 32u];
+@@ -2460,7 +2460,7 @@ void otuaddkmerdiff(ebasicarray<ekmerarray> &otukmers, eseq &s1, eseq &s2,
+   }
+ 
+   // add kmer increments in new leaf
+-  pstr = reinterpret_cast<unsigned long *>(s2.seq._str);
++  pstr = reinterpret_cast<uint64_t *>(s2.seq._str);
+   for (p = 0; p < s2.seqlen - 32; p += 32 - KMERSIZE) {
+     v = pstr[p / 32u] >> (2u * (p % 32u));
+     v |= (pstr[p / 32u + 1u] << (64u - 2u * (p % 32u))) & safe_shift[p % 32u];
+@@ -2483,9 +2483,9 @@ void otuaddkmerdiff(ebasicarray<ekmerarray> &otukmers, eseq &s1, eseq &s2,
+ 
+ void otukmerprotadd(ebasicarray<ekmerarray> &otukmers, int i, eseq &s,
+                     eintarray &tmpkmers, int ti, unsigned int *akmers,
+-                    unsigned long akmask) {
+-  unsigned long *pstr = reinterpret_cast<unsigned long *>(s.seq._str);
+-  unsigned long v;
++                    uint64_t akmask) {
++  uint64_t *pstr = reinterpret_cast<uint64_t *>(s.seq._str);
++  uint64_t v;
+   long p;
+   int k;
+   for (p = 0; p < s.seqlen - 32; p += 32 - PKMERSIZE) {

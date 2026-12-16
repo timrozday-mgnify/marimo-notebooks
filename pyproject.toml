@@ -1,0 +1,42 @@
+[project]
+name = "marimo-notebooks"
+version = "0.1.0"
+requires-python = ">=3.14"
+# Nothing here runs in the browser: this is the build (marimo exports the notebooks) and the tests.
+# The notebooks' own code runs on the Pyodide marimo ships (v314.0.0 for marimo 0.25.2), and
+# the CPython tests pin what that Pyodide ships, so they run what the browser runs.
+dependencies = ["marimo==0.25.2"]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff>=0.16",
+    # notebooks/sramp/: Pyodide v314.0.0's versions, plotly as its notebook installs it, and
+    # edlib as public/vendor/edlib/'s wheel is built from.
+    "numpy==2.4.3",
+    "pandas==3.0.2",
+    "scipy==1.17.1",
+    "PyYAML==6.0.3",
+    "plotly==6.7.0",
+    "edlib==1.3.9.post1",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# A marimo cell shows its last expression.
+"notebooks/*/notebook.py" = ["B018"]
+
+[tool.pytest.ini_options]
+# The site's build, and each notebook's own tests (notebooks/<name>/tests/).
+testpaths = ["tests", "notebooks"]
+addopts = "--import-mode=importlib"

@@ -1,0 +1,22 @@
+--- a/libs/eutils/evar.cpp
++++ b/libs/eutils/evar.cpp
+@@ -550,7 +550,7 @@
+   retain();
+ }
+ 
+-#ifndef __APPLE__ // needed in linux to instatiate this constructor, but gives an error in osx
++#if !defined(__APPLE__) && !defined(__clang__) // needed in linux to instatiate this constructor, but gives an error in osx (and in clang)
+ template evar::evar<double>(double&);
+ #endif
+ 
+--- a/libs/eutils/esystem_linux.cpp
++++ b/libs/eutils/esystem_linux.cpp
+@@ -226,7 +226,7 @@
+ 
+ void esystem::handleTimerSignal(int signal,siginfo_t *si,void *data)
+ {
+-  esystemTimer *stimer=(esystemTimer*)si->_sifields._rt.si_sigval.sival_ptr;
++  esystemTimer *stimer=(esystemTimer*)si->si_value.sival_ptr;
+   stimer->callback.call(stimer->data);
+ }
+ 

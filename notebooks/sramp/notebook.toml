@@ -1,6 +1,6 @@
 title = "Re-interpret amplicon analyses over your genomes (SRAMP)"
 description = "Take a public MGnify study's amplicon analyses and infer each sample's composition over genomes you upload, with superresolution-amplicon, in your browser."
-mode = "run"
+mode = "edit"
 
 # sramp's scripts, run unchanged: kernel_service and sramp_service import them from py.zip's sramp/.
 [[source]]

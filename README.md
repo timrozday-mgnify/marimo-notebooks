@@ -33,7 +33,7 @@ so one can be added, moved or deleted without touching the others.
 ```toml
 title = "Shown on the index"
 description = "One or two sentences, also on the index."
-mode = "run"            # marimo's export mode: "run" (an app, code hidden) or "edit"
+mode = "edit"           # "edit": marimo's editor (cells, sidebar, app view); "run": the app alone
 
 [[source]]              # optional: files from another repository, at a commit, into py.zip
 repo = "https://github.com/owner/repo.git"
@@ -46,6 +46,9 @@ url = "https://github.com/<this repo>/releases/download/<tag>/<file>.tar"
 sha256 = "<its sha256>"
 into = "reference"
 ```
+
+Either mode runs every cell on opening (the build sets marimo's `auto_instantiate`). In edit
+mode a reader can read and change the code; changes stay in their tab.
 
 `py.zip` also holds `pins.json`: this repository's commit and each source's, for a notebook
 to record what produced its results.

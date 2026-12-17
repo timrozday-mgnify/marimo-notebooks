@@ -58,7 +58,7 @@ FILES = {
 }
 
 
-async def fake_fetch(url: str, start=None, end=None) -> bytes:
+async def fake_fetch(url: str, start=None, end=None, **_) -> bytes:
     if url == f"{API}/studies/insdc/PRJEB1":
         return json.dumps({"accession": "MGYS1"}).encode()
     if url.startswith(f"{API}/studies/MGYS1/analyses/"):
@@ -90,6 +90,30 @@ def test_the_files_sramp_reads_are_fetched_into_a_tree_by_sample(tmp_path):
     assert json.loads((tmp_path / "manifest.json").read_text())["samples"][0]["analysis"] == "MGYA2"
     with pytest.raises(ValueError, match="one analysis per sample"):
         asyncio.run(mgnify.fetch_analyses(fake_fetch, str(tmp_path), rows * 2))
+
+
+def test_a_webin_account_signs_in_and_its_token_goes_only_to_the_api(tmp_path):
+    sent = []
+
+    async def fetch(url, start=None, end=None, method="GET", headers=None, body=None):
+        sent.append((url.split("?")[0], method, (headers or {}).get("Authorization"), body))
+        if url == f"{API}/auth/sliding":
+            if json.loads(body) != {"username": "Webin-1", "password": "pw"}:
+                raise OSError(f"{url}: HTTP 401")
+            return b'{"token": "jwt"}'
+        if url.startswith(f"{API}/my-data/studies/"):
+            return b'{"count": 1, "items": [{"accession": "MGYS9", "title": "Mine"}]}'
+        return await fake_fetch(url)
+
+    with pytest.raises(PermissionError, match="did not accept"):
+        asyncio.run(mgnify.sign_in(fetch, "Webin-1", "wrong"))
+    token = asyncio.run(mgnify.sign_in(fetch, "Webin-1", "pw"))
+    assert asyncio.run(mgnify.my_studies(fetch, token)) == [{"accession": "MGYS9", "title": "Mine"}]
+    rows = asyncio.run(mgnify.study_analyses(fetch, "MGYS1", token))
+    asyncio.run(mgnify.fetch_analyses(fetch, str(tmp_path), rows[:1], token))
+    assert sent[1][1:3] == ("POST", None)
+    for url, _, auth, _ in sent[2:]:
+        assert (auth == "Bearer jwt") == url.startswith(API), url  # pre-signed files: no token
 
 
 def _sample(results: Path, name: str, fwd="GTGYCAGCMGCCGCGGTAA", rev="GGACTACNVGGGTWTCTAAT", mseq=True):

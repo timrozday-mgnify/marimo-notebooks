@@ -108,6 +108,12 @@ def export(name: str, meta: dict, where: Path) -> None:
         ],
         check=True,
     )
+    # Run every cell on opening, in edit mode too: the export writes marimo's default config,
+    # whose auto_instantiate is false, and a notebook's own metadata cannot change it.
+    page = where / "index.html"
+    text = page.read_text()
+    assert '"auto_instantiate": false' in text, "marimo's export changed: check auto_instantiate"
+    page.write_text(text.replace('"auto_instantiate": false', '"auto_instantiate": true'))
     print(f"{name}: {where}")
 
 

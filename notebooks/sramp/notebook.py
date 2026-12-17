@@ -18,7 +18,8 @@ def _(mo):
 
     Everything runs in this browser tab. Your genomes are kept in this browser only.
 
-    1. **Analyses**: a public MGnify study's amplicon analyses, and their result files.
+    1. **Analyses**: an MGnify study's amplicon analyses, and their result files: any public
+       study, or your own private ones once you sign in with your Webin account.
     2. **Genomes**: upload genome assemblies (FASTA) or 16S copies; name them and set their taxa.
     3. **Re-interpret**: choose the primers the study used, and run sramp.
     """)
@@ -26,12 +27,32 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
-def _(analyses_table, fetch_files, get_analyses, get_fetched, list_analyses, mo, study):
+def _(analyses_table, fetch_files, get_analyses, get_fetched, get_webin, list_analyses, mo, sign_in, sign_out, study):
     _fetched = get_fetched()
     _summary = f"{len(_fetched['samples'])} samples fetched from {_fetched['study']}" if _fetched else "none fetched"
+    _webin = get_webin()
+    if _webin and "token" in _webin:
+        _mine = ", ".join(
+            f"{s['accession']} ({s['title']})" if s["title"] else s["accession"] for s in _webin["studies"]
+        )
+        _account = mo.vstack(
+            [
+                mo.hstack([mo.md(f"Signed in as **{_webin['username']}**."), sign_out], justify="start"),
+                mo.md(f"Your studies: {_mine or 'none in MGnify yet'}."),
+            ]
+        )
+    else:
+        _account = mo.vstack(
+            [
+                mo.md("Private studies: sign in with your Webin account (optional)."),
+                *([mo.callout(mo.md(f"Signing in failed: {_webin['error']}"), kind="danger")] if _webin else []),
+                sign_in,
+            ]
+        )
     mo.vstack(
         [
             mo.md(f"## 1. Analyses\n\n{_summary}"),
+            _account,
             mo.hstack([study, list_analyses], justify="start"),
             *([analyses_table, fetch_files] if get_analyses() else []),
         ]
@@ -40,7 +61,7 @@ def _(analyses_table, fetch_files, get_analyses, get_fetched, list_analyses, mo,
 
 
 @app.cell(hide_code=True)
-async def _(browser_io, list_analyses, mgnify, mo, progress, set_analyses, set_fetched, study):
+async def _(browser_io, get_webin, list_analyses, mgnify, mo, progress, set_analyses, set_fetched, study):
     if list_analyses.value:
         _accession = study.value.strip()
         mo.stop(
@@ -48,7 +69,7 @@ async def _(browser_io, list_analyses, mgnify, mo, progress, set_analyses, set_f
             mo.callout(mo.md("Name an MGnify study (MGYS…) or its ENA accession (PRJEB…)."), kind="warn"),
         )
         with progress(f"Listing {_accession}'s amplicon analyses…"):
-            _rows = await mgnify.study_analyses(browser_io.fetch, _accession)
+            _rows = await mgnify.study_analyses(browser_io.fetch, _accession, (get_webin() or {}).get("token"))
         mo.stop(not _rows, mo.callout(mo.md(f"MGnify lists no amplicon analyses for {_accession}."), kind="warn"))
         set_analyses({"study": _accession, "rows": _rows})
         set_fetched(None)
@@ -56,14 +77,16 @@ async def _(browser_io, list_analyses, mgnify, mo, progress, set_analyses, set_f
 
 
 @app.cell(hide_code=True)
-async def _(analyses_table, browser_io, fetch_files, get_analyses, mgnify, mo, progress, set_fetched):
+async def _(analyses_table, browser_io, fetch_files, get_analyses, get_webin, mgnify, mo, progress, set_fetched):
     if fetch_files.value:
         _chosen = analyses_table.value.to_dict("records")
         mo.stop(not _chosen, mo.callout(mo.md("Tick at least one analysis."), kind="warn"))
         _study = get_analyses()["study"]
         _dir = f"/data/{_study}"
         with progress(f"Fetching the result files of {len(_chosen)} analyses…"):
-            await mgnify.fetch_analyses(browser_io.fetch, f"{_dir}/mgnify-results", _chosen)
+            await mgnify.fetch_analyses(
+                browser_io.fetch, f"{_dir}/mgnify-results", _chosen, (get_webin() or {}).get("token")
+            )
         set_fetched({"study": _study, "dir": _dir, "samples": [r["sample"] for r in _chosen], "rows": _chosen})
     return
 
@@ -333,8 +356,9 @@ def _(runtime, mo):
     mo.md(f"""
     ---
     <small>
-    The MGnify API answers pages on sites its CORS policy names; elsewhere listing a study fails
-    with a network error. Reference data: SILVA SSU 138.1 (CC BY 4.0, Quast et al. 2013), primers
+    The MGnify API answers pages on sites its CORS policy names; elsewhere listing a study or
+    signing in fails with a network error. A Webin password goes only to MGnify, which answers
+    with a token kept in this tab's memory until you sign out or close it; neither is stored. Reference data: SILVA SSU 138.1 (CC BY 4.0, Quast et al. 2013), primers
     from PIMENTO. {runtime}.
     </small>
     """)
@@ -503,6 +527,46 @@ def _(mo):
         study,
         upload,
     )
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    # The Webin account's MGnify token and studies, in this tab's memory until signed out.
+    get_webin, set_webin = mo.state(None)
+    get_form, new_form = mo.state(0)
+    sign_out = mo.ui.button(label="Sign out", on_click=lambda _: set_webin(None))
+    return get_form, get_webin, new_form, set_webin, sign_out
+
+
+@app.cell(hide_code=True)
+def _(get_form, mo):
+    get_form()  # a fresh form after each sign-in: the password is not kept in its value
+    sign_in = (
+        mo.md("{username} {password}")
+        .batch(
+            username=mo.ui.text(placeholder="Webin-NNNNN"),
+            password=mo.ui.text(kind="password", placeholder="Password"),
+        )
+        .form(submit_button_label="Sign in", bordered=False, clear_on_submit=True)
+    )
+    return (sign_in,)
+
+
+@app.cell(hide_code=True)
+async def _(browser_io, mgnify, mo, new_form, set_webin, sign_in):
+    # The outcome goes to state, not this cell's output: the fresh form re-runs this cell.
+    if sign_in.value and sign_in.value["username"].strip():
+        _user, _password = sign_in.value["username"].strip(), sign_in.value["password"]
+        try:
+            with mo.status.spinner(f"Signing in as {_user}…"):
+                _token = await mgnify.sign_in(browser_io.fetch, _user, _password)
+                _studies = await mgnify.my_studies(browser_io.fetch, _token)
+            set_webin({"username": _user, "token": _token, "studies": _studies})
+        except Exception as _e:
+            set_webin({"error": browser_io.message(_e)})
+        finally:
+            new_form(lambda n: n + 1)
+    return
 
 
 @app.cell(hide_code=True)

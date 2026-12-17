@@ -66,25 +66,35 @@ def message(exc: BaseException) -> str:
     return unsigned(str(exc)) or type(exc).__name__
 
 
-async def fetch(source: str, start: int | None = None, end: int | None = None) -> bytes:
+async def fetch(
+    source: str,
+    start: int | None = None,
+    end: int | None = None,
+    *,
+    method: str = "GET",
+    headers: dict[str, str] | None = None,
+    body: str | None = None,
+) -> bytes:
     """``source``'s bytes, or bytes ``[start, end)``: the stored copy when Cache Storage has one.
     A refused cross-origin request (CORS) fails here as a network error."""
     source = url(source)
-    stored = await js.caches.match(source)
+    extra = {"method": method, **({"body": body} if body is not None else {})}
+    stored = method == "GET" and not headers and await js.caches.match(source)
     if stored:
         blob = await stored.blob()
         if start is not None:
             blob = blob.slice(start, end)
         return js_bytes(await blob.arrayBuffer())
-    headers = {"Range": f"bytes={start}-{end - 1}"} if start is not None and end is not None else {}
+    ranged = start is not None and end is not None
+    headers = {**(headers or {}), **({"Range": f"bytes={start}-{end - 1}"} if ranged else {})}
     try:
-        res = await pyfetch(source, headers=headers, cache="no-store")
+        res = await pyfetch(source, headers=headers, cache="no-store", **extra)
     except Exception as e:
         raise OSError(f"{unsigned(source)}: {e} (offline, or the server refuses this site: CORS)") from None
     if not res.ok:
         raise OSError(f"{unsigned(source)}: HTTP {res.status}")
-    if headers and res.status != 206:
-        raise OSError(f"{source}: the server ignored a Range request")
+    if ranged and res.status != 206:
+        raise OSError(f"{unsigned(source)}: the server ignored a Range request")
     return js_bytes(await res.js_response.arrayBuffer())
 
 

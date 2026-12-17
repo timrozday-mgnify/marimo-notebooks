@@ -1,9 +1,11 @@
-"""A public MGnify study's amplicon analyses, and the result files sramp reads, from MGnify's API (v2).
+"""An MGnify study's amplicon analyses, and the result files sramp reads, from MGnify's API (v2).
 
-``fetch(url) -> bytes`` is passed in (``browser_io.fetch`` in the browser), so this runs under
-CPython too. Public data only: no sign-in. The API answers a page on a site its CORS policy
+``fetch(url, method=, headers=, body=) -> bytes`` is passed in (``browser_io.fetch`` in the
+browser), so this runs under CPython too. Public studies need no sign-in; a private one needs
+the ``token`` :func:`sign_in` makes from a Webin account, sent to the API only. A private study's
+download URLs are pre-signed (never logged). The API answers a page on a site its CORS policy
 names (docs.mgnify.org, www.ebi.ac.uk); elsewhere the browser refuses the answer and the
-listing fails. The result files are on EBI's FTP, which serves any site.
+listing fails. Public result files are on EBI's FTP, which serves any site.
 
 Results are laid out as MGnify's pipeline writes them, one folder per sample::
 
@@ -34,25 +36,52 @@ WANTED_FILES = re.compile(r"\.mseq$|_primers\.fasta$")
 Fetch = Callable[..., Awaitable[bytes]]
 
 
-async def get(fetch: Fetch, path: str, **params: Any) -> Any:
+async def get(fetch: Fetch, path: str, token: str | None = None, **params: Any) -> Any:
     query = "&".join(f"{k}={v}" for k, v in params.items())
-    return json.loads(await fetch(f"{API}{path}" + (f"?{query}" if query else "")))
+    headers = {"Authorization": f"Bearer {token}"} if token else None
+    return json.loads(await fetch(f"{API}{path}" + (f"?{query}" if query else ""), headers=headers))
 
 
-async def study_analyses(fetch: Fetch, study: str) -> list[dict[str, str]]:
+async def _every(fetch: Fetch, path: str, token: str | None, what: str) -> list[dict[str, Any]]:
+    items, page = [], 1
+    while True:
+        payload = await get(fetch, path, token, page=page, page_size=100)
+        items += payload["items"]
+        log.info("[%d/%d %s] listed", len(items), payload["count"], what)
+        if len(items) >= payload["count"] or not payload["items"]:
+            return items
+        page += 1
+
+
+async def sign_in(fetch: Fetch, username: str, password: str) -> str:
+    """An MGnify API token (a sliding JWT) for a Webin account. Neither is logged."""
+    try:
+        answer = await fetch(
+            f"{API}/auth/sliding",
+            method="POST",
+            headers={"Content-Type": "application/json"},
+            body=json.dumps({"username": username, "password": password}),
+        )
+    except OSError as e:
+        if re.search(r"HTTP (400|401|403)\b", str(e)):
+            raise PermissionError("MGnify did not accept that Webin account and password.") from None
+        raise
+    return json.loads(answer)["token"]
+
+
+async def my_studies(fetch: Fetch, token: str) -> list[dict[str, str]]:
+    """The signed-in Webin account's MGnify studies: ``accession``, ``title``."""
+    items = await _every(fetch, "/my-data/studies/", token, "studies")
+    return [{"accession": s["accession"], "title": s.get("title") or ""} for s in items]
+
+
+async def study_analyses(fetch: Fetch, study: str, token: str | None = None) -> list[dict[str, str]]:
     """``study``'s amplicon analyses (MGYS…, or its ENA PRJ…/ERP… accession), a row each:
     ``sample``, ``analysis``, ``run``, ``pipeline``."""
     study = study.strip()
     if not study.upper().startswith("MGYS"):
-        study = (await get(fetch, f"/studies/insdc/{study}"))["accession"]
-    items, page = [], 1
-    while True:
-        payload = await get(fetch, f"/studies/{study}/analyses/", page=page, page_size=100)
-        items += payload["items"]
-        log.info("[%d/%d analyses] listed", len(items), payload["count"])
-        if len(items) >= payload["count"] or not payload["items"]:
-            break
-        page += 1
+        study = (await get(fetch, f"/studies/insdc/{study}", token))["accession"]
+    items = await _every(fetch, f"/studies/{study}/analyses/", token, "analyses")
     rows = [
         {
             "sample": a["sample"]["accession"] if a.get("sample") else a["run"]["sample_accession"],
@@ -91,7 +120,9 @@ def wanted(detail: dict[str, Any]) -> list[dict[str, Any]]:
     return found
 
 
-async def fetch_analyses(fetch: Fetch, out: str, rows: list[dict[str, str]]) -> dict[str, Any]:
+async def fetch_analyses(
+    fetch: Fetch, out: str, rows: list[dict[str, str]], token: str | None = None
+) -> dict[str, Any]:
     """The chosen analyses' files (rows of :func:`study_analyses`, one per sample) into ``out``,
     with a ``manifest.json``. A ``.mseq`` (~13 MB of text) is kept gzipped. Answers the manifest."""
     twice = sorted({r["sample"] for r in rows if sum(s["sample"] == r["sample"] for s in rows) > 1})
@@ -100,7 +131,7 @@ async def fetch_analyses(fetch: Fetch, out: str, rows: list[dict[str, str]]) -> 
     results = Path(out)
     samples = []
     for i, r in enumerate(rows, 1):
-        files = wanted(await get(fetch, f"/analyses/{r['analysis']}"))
+        files = wanted(await get(fetch, f"/analyses/{r['analysis']}", token))
         if not files:
             log.warning("%s (%s): no SILVA-SSU .mseq or primers listed", r["sample"], r["analysis"])
         for f in files:
